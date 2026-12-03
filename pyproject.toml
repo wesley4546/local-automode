@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "local-automode"
+version = "0.1.0"
+description = "Fast, local System 1 + System 2 tool-call authorization guardrail for AI coding and computer-use agents."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+keywords = ["guardrail", "agent-safety", "tool-use", "auto-mode", "llm", "gguf"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+torch = [
+    "torch>=2.4",
+    "transformers>=4.51",
+    "peft>=0.13",
+    "huggingface_hub>=0.25",
+    "safetensors>=0.4",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+local-automode = "local_automode.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/local_automode"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
