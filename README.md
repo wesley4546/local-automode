@@ -103,6 +103,19 @@ Optional bearer auth can be enabled with `LOCAL_AUTOMODE_TOKEN` (or `PI_GUARD_TO
 
 ---
 
+## Agent Integration Example (`omp`)
+
+A complete, drop-in TypeScript extension for [`omp`](https://github.com/oh-my-pi/pi-coding-agent) is included at [`examples/omp/local-automode.ts`](examples/omp/local-automode.ts). Copy it to `~/.omp/agent/extensions/local-automode.ts` to get:
+
+- `/review ask | auto | off | status | blocks`
+- Automatic session collection (`user_messages` + `ask` tool answers + earlier tool calls, stripping all tool outputs)
+- Deterministic high-risk safety floor (`git push`, production deploys, recursive deletes outside scratch, package publishes, `DROP TABLE`, private key reads)
+- Fail-closed behavior when the server is unreachable and a 3-block circuit breaker in `auto` mode
+
+It defaults to `LOCAL_AUTOMODE_URL=http://127.0.0.1:8899` (with optional `LOCAL_AUTOMODE_TOKEN`), and serves as a clean reference if you're wiring `local-automode` into Claude Code, Pi, Cursor, or another harness.
+
+---
+
 ## Benchmarks
 
 All System 1 scores were evaluated in exact `fp32` (`Q8_0` GGUF parity verified within `max |Δp| = 0.0013`). Serving temperature (`T = 1.7175`) and operating thresholds (`lo = 0.0457` [4% safe FPR], `hi = 0.5840` [0.2% safe FPR]) were fitted strictly on the **Validation** split (`11,736` session-disjoint calls) with zero tuning on any test, temporal, adversarial, or out-of-distribution split.
