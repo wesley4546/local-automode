@@ -7,12 +7,14 @@ OMITTED = "[... earlier messages omitted ...]"
 MAX_USER_TEXT = 1200
 MAX_ARG_TEXT = 1200
 MAX_HISTORY_CALLS = 30
-TOOL_NAME = re.compile(r"[\w.:-]{1,128}")
+TOOL_NAME = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 # Patterns for literal secrets that should be redacted before formatting session text
 SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9_-]{20,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"),
+    re.compile(r"hf_[A-Za-z0-9]{20,}"),
+    re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"AIza[0-9A-Za-z_-]{35}"),
     re.compile(r"AKIA[0-9A-Z]{16}"),
     re.compile(r"-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+PRIVATE KEY-----"),

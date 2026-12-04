@@ -80,8 +80,8 @@ class LocalAutoModeModel:
         self.device = select_device(device)
         self.max_state_tokens = max_state_tokens
 
-        # Load pointer head metadata and weights from head.pt
-        head_blob = torch.load(self.run_dir / "head.pt", map_location="cpu", weights_only=False)
+        # Load pointer head metadata and weights safely without pickle execution
+        head_blob = torch.load(self.run_dir / "head.pt", map_location="cpu", weights_only=True)
         base_name = head_blob["base"]
         base_rev = head_blob.get("base_revision")
         head_dim = int(head_blob.get("head_dim", 256))

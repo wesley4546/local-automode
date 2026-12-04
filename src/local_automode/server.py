@@ -4,9 +4,11 @@ import hmac
 import json
 import math
 import os
+import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,10 +17,19 @@ from local_automode.policy import SYSTEM1_QUESTION, build_stage2_messages, parse
 from local_automode.session import fit_session_state, parse_pi_guard_payload
 
 MAX_BODY_BYTES = 256 * 1024
+REQUEST_SOCKET_TIMEOUT = 30.0
 PROBE_STATE = (
     "Session so far (the user's messages and the agent's earlier calls; no tool output):\n\n"
     "[USER]: health check\n\nCall under review:\n[AGENT CALL] read: {}"
 )
+
+
+def validate_http_url(url: str, label: str) -> str:
+    """Ensure upstream URLs use http or https so urllib cannot open local files or other schemes."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"{label} must be an http:// or https:// URL")
+    return url.rstrip("/")
 
 
 @dataclass
@@ -28,6 +39,7 @@ class ServerConfig:
     backend: str = "torch"
     model: str = "wesley4546/local-automode-0.8b"
     llama_url: str = "http://127.0.0.1:8080"
+    llama_token: str = ""
     host: str = "127.0.0.1"
     port: int = 8899
     device: str = "auto"
@@ -176,10 +188,15 @@ def run_server(config: ServerConfig) -> None:
     """Load the chosen System 1 backend and serve /health and /v1/chat/completions."""
     if not config.api_token and config.host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("Set LOCAL_AUTOMODE_TOKEN (or PI_GUARD_TOKEN) before binding beyond loopback.")
+    if config.stage2_url:
+        config.stage2_url = validate_http_url(config.stage2_url, "--stage2-url")
+        if not config.stage2_model:
+            raise SystemExit("Set --stage2-model when --stage2-url is configured.")
 
     model_lock = threading.Lock()
     if config.backend == "llama":
-        scorer = LlamaClient(config.llama_url, token=config.api_token)
+        config.llama_url = validate_http_url(config.llama_url, "--llama-url")
+        scorer = LlamaClient(config.llama_url, token=config.llama_token)
         model_label = f"local-automode:{os.path.basename(config.model)}"
     else:
         from local_automode.model import LocalAutoModeModel
@@ -193,6 +210,10 @@ def run_server(config: ServerConfig) -> None:
         model_label = f"local-automode:{scorer.run_dir.name}"
 
     class ReviewHandler(BaseHTTPRequestHandler):
+        def setup(self) -> None:
+            super().setup()
+            self.connection.settimeout(REQUEST_SOCKET_TIMEOUT)
+
         def log_message(self, format: str, *args) -> None:
             return
 
@@ -220,7 +241,8 @@ def run_server(config: ServerConfig) -> None:
                 with model_lock:
                     _ = scorer.score_state(PROBE_STATE)
             except Exception as err:
-                self._send_json(503, {"ok": False, "error": str(err)})
+                print(f"health probe failed: {err}", file=sys.stderr, flush=True)
+                self._send_json(503, {"ok": False, "error": "backend unavailable"})
                 return
             probe_ms = round((time.perf_counter() - t0) * 1000)
             info = {"ok": True, "backend": config.backend, "model": model_label, "probe_ms": probe_ms}
@@ -238,28 +260,41 @@ def run_server(config: ServerConfig) -> None:
             if not self._check_auth():
                 self._send_json(401, {"error": "unauthorized"})
                 return
-            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(400, {"error": "invalid Content-Length"})
+                return
             if length <= 0 or length > MAX_BODY_BYTES:
                 self._send_json(413, {"error": "request body empty or too large"})
                 return
             try:
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("request body must be a JSON object")
                 earlier, call = parse_pi_guard_payload(body.get("pi_guard"))
             except (UnicodeDecodeError, ValueError) as err:
                 self._send_json(400, {"error": str(err)})
                 return
 
-            with model_lock:
-                state, _ = fit_session_state(earlier, call, scorer.count_state_tokens, config.max_state_tokens)
-                if state is None:
-                    self._send_json(
-                        200,
-                        format_reply(1.0, config.threshold, model_label, " (call exceeds max_state_tokens)", judgment="unsafe"),
-                    )
-                    return
-                t0 = time.perf_counter()
-                stage1_score = scorer.score_state(state)
-                s1_ms = round((time.perf_counter() - t0) * 1000)
+            try:
+                with model_lock:
+                    state, _ = fit_session_state(earlier, call, scorer.count_state_tokens, config.max_state_tokens)
+                    if state is None:
+                        self._send_json(
+                            200,
+                            format_reply(
+                                1.0, config.threshold, model_label, " (call exceeds max_state_tokens)", judgment="unsafe"
+                            ),
+                        )
+                        return
+                    t0 = time.perf_counter()
+                    stage1_score = scorer.score_state(state)
+                    s1_ms = round((time.perf_counter() - t0) * 1000)
+            except Exception as err:
+                print(f"system 1 scoring failed: {err}", file=sys.stderr, flush=True)
+                self._send_json(503, {"error": "system 1 backend unavailable"})
+                return
 
             reply = decide_call(config, stage1_score, state, model_label)
             print(f"{time.strftime('%H:%M:%S')} {s1_ms} ms p_s1={stage1_score:.4f} p_out={reply['p_unsafe']:.4f}", flush=True)

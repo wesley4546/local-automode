@@ -45,10 +45,15 @@ def main() -> None:
         stage2_key = os.environ["LOCAL_AUTOMODE_STAGE2_KEY"].strip()
 
     api_token = (os.environ.get("LOCAL_AUTOMODE_TOKEN") or os.environ.get("PI_GUARD_TOKEN") or "").strip()
+    llama_token = (os.environ.get("LOCAL_AUTOMODE_LLAMA_TOKEN") or "").strip()
+    if args.stage2_url and not args.stage2_model:
+        parser.error("--stage2-model is required when --stage2-url is set")
+
     config = ServerConfig(
         backend=args.backend,
         model=args.model,
         llama_url=args.llama_url,
+        llama_token=llama_token,
         host=args.host,
         port=args.port,
         device=args.device,

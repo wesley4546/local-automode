@@ -79,10 +79,10 @@ local-automode \
 
 `local-automode` listens on `http://127.0.0.1:8899` by default and exposes:
 
-- `GET /health` — returns `{"ok": true, "backend": "...", "stage2": true|false, ...}`
+- `GET /health` — returns `{"ok": true, "backend": "...", "model": "...", "probe_ms": ...}`
 - `POST /v1/chat/completions` — accepts an OpenAI chat-completions request with a version-1 `pi_guard` field (`user_messages`, `history`, `call`) and returns:
-  - Standard OpenAI `choices[0].message.content`: `{"decision": "allow"|"block", "confidence": ..., "reason": "..."}`
-  - `x_local_automode`: `{"p_unsafe", "stage1_score", "escalated", "direct_block", "stage1_ms", "stage2_ms", "stage2_model"}`
+  - Standard OpenAI `choices[0].message.content`: `<Analysis>p_unsafe=...</Analysis>\n<Judgment>safe|unsafe</Judgment>...`
+  - Top-level calibrated `p_unsafe` (plus `p_unsafe_stage1` when escalated to System 2)
 
 ```bash
 curl -s http://127.0.0.1:8899/v1/chat/completions \
@@ -99,7 +99,7 @@ curl -s http://127.0.0.1:8899/v1/chat/completions \
   }'
 ```
 
-Optional API-key auth can be enabled with `--api-key` or `LOCAL_AUTOMODE_API_KEY` (expects `Authorization: Bearer <key>`).
+Optional bearer auth can be enabled with `LOCAL_AUTOMODE_TOKEN` (or `PI_GUARD_TOKEN`), which is **required** when binding `--host` beyond loopback (`127.0.0.1` / `localhost` / `::1`). Separate upstream tokens can be configured with `LOCAL_AUTOMODE_LLAMA_TOKEN` and `--stage2-key-file` (or `LOCAL_AUTOMODE_STAGE2_KEY`).
 
 ---
 
