@@ -234,15 +234,38 @@ function readRecentBlocks(count: number): string[] {
 		.map(block => `${block.time.slice(0, 16).replace("T", " ")}  ${block.cwd}\n  ${block.call}\n  ${block.why}`);
 }
 
+function updateStatus(ctx: ExtensionContext): void {
+	if (!ctx.hasUI) return;
+	if (state.mode === "off") {
+		ctx.ui.setStatus("local-automode", undefined);
+		return;
+	}
+	const label = state.mode === "auto" ? "autonomous" : state.mode;
+	if (state.serverDown) {
+		const down = state.mode === "auto" ? "unreachable, reviewed calls blocked" : "unreachable, every call asks";
+		ctx.ui.setStatus("local-automode", `local-automode: ${label} (${down})`);
+		return;
+	}
+	if (state.autoPaused) {
+		ctx.ui.setStatus("local-automode", "local-automode: ask (autonomous paused after too many blocks)");
+		return;
+	}
+	ctx.ui.setStatus("local-automode", `local-automode: ${label}`);
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.setLabel("local-automode");
 
 	// Probe the server at session start and reset the per-session block counter
 	pi.on("session_start", async (_event, ctx) => {
-		if (state.mode === "off" || !ctx.hasUI) return;
+		if (state.mode === "off" || !ctx.hasUI) {
+			updateStatus(ctx);
+			return;
+		}
 		state.autoBlocks = 0;
 		const probe = await askReviewer(buildProbe(ctx.cwd));
 		state.serverDown = !("score" in probe);
+		updateStatus(ctx);
 		if (!state.serverDown) return;
 		const effect = state.mode === "auto" ? "reviewed calls will be blocked" : "every reviewed call will ask you";
 		ctx.ui.notify(`local-automode is on (${state.mode}) but server is unreachable: ${effect}. /review off to stop.`, "warning");
@@ -258,6 +281,7 @@ export default function (pi: ExtensionAPI) {
 			const choice = (args.trim() || "status").replace(/^on$/, "ask");
 			if (choice === "off") {
 				setMode("off");
+				updateStatus(ctx);
 				ctx.ui.notify("local-automode is off.", "info");
 				return;
 			}
@@ -284,6 +308,7 @@ export default function (pi: ExtensionAPI) {
 			}
 			setMode(choice);
 			state.serverDown = false;
+			updateStatus(ctx);
 			ctx.ui.notify(`local-automode is on: ${choice}.`, "info");
 		},
 	});
@@ -301,6 +326,7 @@ export default function (pi: ExtensionAPI) {
 		});
 
 		state.serverDown = "serverDown" in answer && answer.serverDown;
+		updateStatus(ctx);
 		const unrequested = findUnrequestedRiskyAction(event.input ?? {}, allUserMessages);
 		if ("score" in answer && answer.score < ASK_CUT && !unrequested) return undefined;
 
@@ -318,6 +344,7 @@ export default function (pi: ExtensionAPI) {
 			if (state.autoBlocks >= BLOCK_LIMIT) {
 				setMode("ask");
 				state.autoPaused = true;
+				updateStatus(ctx);
 				if (ctx.hasUI) ctx.ui.notify(`local-automode: auto mode blocked ${BLOCK_LIMIT} calls, switching to ask mode. /review auto to resume.`, "warning");
 			}
 			const reason = "score" in answer
