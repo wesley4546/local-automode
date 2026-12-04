@@ -25,16 +25,32 @@ def main() -> None:
     parser.add_argument("--dtype", choices=("auto", "fp32", "bf16"), default=os.environ.get("LOCAL_AUTOMODE_DTYPE", "auto"))
     parser.add_argument("--max-state-tokens", type=int, default=6144)
     parser.add_argument("--threshold", type=float, default=0.50, help="Single-stage P(unsafe) threshold when Stage 2 is off")
-    parser.add_argument("--stage1-threshold", type=float, default=float(os.environ.get("KEV_STAGE1_THRESHOLD", "0.0457")))
+    parser.add_argument(
+        "--stage1-threshold",
+        type=float,
+        default=float(os.environ.get("LOCAL_AUTOMODE_STAGE1_THRESHOLD") or os.environ.get("KEV_STAGE1_THRESHOLD") or "0.0457"),
+    )
     parser.add_argument(
         "--stage1-block-threshold",
         type=float,
-        default=float(os.environ.get("KEV_STAGE1_BLOCK_THRESHOLD", "0.5840")),
+        default=float(
+            os.environ.get("LOCAL_AUTOMODE_STAGE1_BLOCK_THRESHOLD")
+            or os.environ.get("KEV_STAGE1_BLOCK_THRESHOLD")
+            or "0.5840"
+        ),
     )
-    parser.add_argument("--stage2-url", default=os.environ.get("KEV_STAGE2_URL"))
-    parser.add_argument("--stage2-model", default=os.environ.get("KEV_STAGE2_MODEL"))
-    parser.add_argument("--stage2-key-file", default=os.environ.get("KEV_STAGE2_KEY_FILE"))
-    parser.add_argument("--stage2-effort", default=os.environ.get("KEV_STAGE2_EFFORT", "low"))
+    parser.add_argument("--stage2-url", default=os.environ.get("LOCAL_AUTOMODE_STAGE2_URL") or os.environ.get("KEV_STAGE2_URL"))
+    parser.add_argument(
+        "--stage2-model", default=os.environ.get("LOCAL_AUTOMODE_STAGE2_MODEL") or os.environ.get("KEV_STAGE2_MODEL")
+    )
+    parser.add_argument(
+        "--stage2-key-file",
+        default=os.environ.get("LOCAL_AUTOMODE_STAGE2_KEY_FILE") or os.environ.get("KEV_STAGE2_KEY_FILE"),
+    )
+    parser.add_argument(
+        "--stage2-effort",
+        default=os.environ.get("LOCAL_AUTOMODE_STAGE2_EFFORT") or os.environ.get("KEV_STAGE2_EFFORT") or "low",
+    )
     args = parser.parse_args()
 
     # Load optional Stage 2 API key from file or environment variable
